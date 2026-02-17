@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GlucoRelix Study Explorer - 3D Learning Game</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { overflow: hidden; background: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #game-canvas { display: block; }
+
+        /* Loading Screen */
+        #loading-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #0a1628 0%, #1a2a4a 50%, #0d1f3c 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 1000; transition: opacity 0.8s;
+        }
+        #loading-screen.hidden { opacity: 0; pointer-events: none; }
+        #loading-screen h1 {
+            font-size: 3em; color: #00e5ff; text-shadow: 0 0 30px rgba(0,229,255,0.5);
+            margin-bottom: 10px; letter-spacing: 3px;
+        }
+        #loading-screen h2 { font-size: 1.3em; color: #80deea; margin-bottom: 40px; font-weight: 300; }
+        .loading-bar-container {
+            width: 400px; height: 6px; background: rgba(255,255,255,0.1);
+            border-radius: 3px; overflow: hidden;
+        }
+        .loading-bar {
+            height: 100%; width: 0%; background: linear-gradient(90deg, #00e5ff, #00b0ff);
+            border-radius: 3px; transition: width 0.3s;
+        }
+        #loading-text { color: #546e7a; margin-top: 15px; font-size: 0.9em; }
+
+        /* Start Screen */
+        #start-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #0a1628 0%, #1a2a4a 50%, #0d1f3c 100%);
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 999;
+        }
+        #start-screen h1 {
+            font-size: 3.5em; color: #00e5ff; text-shadow: 0 0 40px rgba(0,229,255,0.6);
+            margin-bottom: 5px; letter-spacing: 4px;
+        }
+        #start-screen .subtitle {
+            font-size: 1.2em; color: #80deea; margin-bottom: 10px; font-weight: 300;
+        }
+        #start-screen .client-info {
+            font-size: 0.9em; color: #546e7a; margin-bottom: 40px;
+        }
+        .start-info {
+            max-width: 600px; text-align: center; color: #b0bec5; line-height: 1.7;
+            margin-bottom: 30px; font-size: 0.95em;
+        }
+        .start-info strong { color: #00e5ff; }
+        #start-btn {
+            padding: 15px 60px; font-size: 1.3em; background: linear-gradient(135deg, #00b0ff, #00e5ff);
+            border: none; border-radius: 30px; color: #0a1628; cursor: pointer;
+            font-weight: 700; letter-spacing: 2px; transition: all 0.3s;
+            box-shadow: 0 0 30px rgba(0,229,255,0.3);
+        }
+        #start-btn:hover {
+            transform: scale(1.05); box-shadow: 0 0 50px rgba(0,229,255,0.5);
+        }
+        .controls-hint {
+            margin-top: 30px; color: #546e7a; font-size: 0.85em;
+        }
+        .controls-hint span { color: #00e5ff; }
+
+        /* HUD */
+        #hud {
+            position: fixed; top: 0; left: 0; width: 100%; pointer-events: none; z-index: 100;
+        }
+        #hud-top {
+            display: flex; justify-content: space-between; align-items: flex-start;
+            padding: 20px 25px;
+        }
+        #zone-indicator {
+            background: rgba(10, 22, 40, 0.85); border: 1px solid rgba(0,229,255,0.3);
+            border-radius: 12px; padding: 12px 20px; backdrop-filter: blur(10px);
+        }
+        #zone-name { color: #00e5ff; font-size: 1.1em; font-weight: 600; }
+        #zone-desc { color: #80deea; font-size: 0.75em; margin-top: 3px; }
+        #stats-panel {
+            background: rgba(10, 22, 40, 0.85); border: 1px solid rgba(0,229,255,0.3);
+            border-radius: 12px; padding: 12px 20px; backdrop-filter: blur(10px);
+            text-align: right;
+        }
+        #score-display { color: #00e5ff; font-size: 1.3em; font-weight: 700; }
+        #progress-display { color: #80deea; font-size: 0.8em; margin-top: 3px; }
+
+        /* Progress bar */
+        #progress-bar-container {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 600px; max-width: 80%; z-index: 100; pointer-events: none;
+        }
+        #progress-bar-bg {
+            height: 8px; background: rgba(10,22,40,0.7); border-radius: 4px;
+            border: 1px solid rgba(0,229,255,0.2); overflow: hidden;
+        }
+        #progress-bar-fill {
+            height: 100%; width: 0%; background: linear-gradient(90deg, #00b0ff, #00e5ff);
+            border-radius: 4px; transition: width 0.5s;
+        }
+        #progress-label {
+            text-align: center; color: #546e7a; font-size: 0.75em; margin-top: 5px;
+        }
+
+        /* Crosshair */
+        #crosshair {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 20px; height: 20px; z-index: 101; pointer-events: none;
+        }
+        #crosshair::before, #crosshair::after {
+            content: ''; position: absolute; background: rgba(0,229,255,0.6);
+        }
+        #crosshair::before { width: 2px; height: 100%; left: 50%; transform: translateX(-50%); }
+        #crosshair::after { height: 2px; width: 100%; top: 50%; transform: translateY(-50%); }
+
+        /* Interaction prompt */
+        #interact-prompt {
+            position: fixed; top: 55%; left: 50%; transform: translateX(-50%);
+            background: rgba(10, 22, 40, 0.9); border: 1px solid rgba(0,229,255,0.5);
+            border-radius: 10px; padding: 10px 25px; color: #00e5ff;
+            font-size: 0.95em; z-index: 102; pointer-events: none;
+            display: none; backdrop-filter: blur(10px);
+        }
+        #interact-prompt span { color: #fff; font-weight: 700; }
+
+        /* Info Panel */
+        #info-panel {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 700px; max-width: 90%; max-height: 80vh;
+            background: rgba(10, 22, 40, 0.95); border: 1px solid rgba(0,229,255,0.4);
+            border-radius: 16px; padding: 35px; z-index: 200;
+            display: none; overflow-y: auto; backdrop-filter: blur(15px);
+            box-shadow: 0 0 60px rgba(0,229,255,0.15);
+        }
+        #info-panel h2 { color: #00e5ff; font-size: 1.5em; margin-bottom: 15px; }
+        #info-panel .info-content { color: #b0bec5; line-height: 1.8; font-size: 0.95em; }
+        #info-panel .info-content strong { color: #00e5ff; }
+        #info-panel .info-content .stat-highlight {
+            display: inline-block; background: rgba(0,229,255,0.1); border: 1px solid rgba(0,229,255,0.3);
+            border-radius: 6px; padding: 2px 10px; margin: 2px; color: #00e5ff; font-weight: 600;
+        }
+        #info-panel .info-content .quote {
+            border-left: 3px solid #00e5ff; padding: 10px 15px; margin: 12px 0;
+            background: rgba(0,229,255,0.05); font-style: italic; color: #80deea;
+        }
+        .bar-chart { margin: 15px 0; }
+        .bar-row { display: flex; align-items: center; margin: 6px 0; }
+        .bar-label { width: 200px; color: #80deea; font-size: 0.85em; text-align: right; padding-right: 12px; }
+        .bar-track { flex: 1; height: 22px; background: rgba(255,255,255,0.05); border-radius: 4px; overflow: hidden; position: relative; }
+        .bar-fill { height: 100%; border-radius: 4px; transition: width 1s ease-out; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-size: 0.75em; color: #fff; font-weight: 600; }
+        .bar-fill.blue { background: linear-gradient(90deg, #0277bd, #00b0ff); }
+        .bar-fill.cyan { background: linear-gradient(90deg, #00838f, #00e5ff); }
+        .bar-fill.green { background: linear-gradient(90deg, #2e7d32, #66bb6a); }
+        .bar-fill.orange { background: linear-gradient(90deg, #e65100, #ff9800); }
+        .bar-fill.purple { background: linear-gradient(90deg, #6a1b9a, #ce93d8); }
+
+        #close-panel-btn {
+            display: block; margin: 20px auto 0; padding: 10px 35px;
+            background: linear-gradient(135deg, #00b0ff, #00e5ff);
+            border: none; border-radius: 20px; color: #0a1628;
+            font-weight: 700; cursor: pointer; font-size: 1em;
+            pointer-events: all; transition: all 0.3s;
+        }
+        #close-panel-btn:hover { transform: scale(1.05); }
+
+        /* Quiz Panel */
+        #quiz-panel {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 650px; max-width: 90%;
+            background: rgba(10, 22, 40, 0.95); border: 1px solid rgba(0,229,255,0.4);
+            border-radius: 16px; padding: 35px; z-index: 200;
+            display: none; backdrop-filter: blur(15px);
+            box-shadow: 0 0 60px rgba(0,229,255,0.15);
+        }
+        #quiz-panel h2 { color: #00e5ff; font-size: 1.3em; margin-bottom: 8px; }
+        #quiz-question { color: #e0e0e0; font-size: 1.05em; margin-bottom: 20px; line-height: 1.6; }
+        .quiz-option {
+            display: block; width: 100%; padding: 12px 18px; margin: 8px 0;
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(0,229,255,0.2);
+            border-radius: 10px; color: #b0bec5; font-size: 0.95em;
+            cursor: pointer; text-align: left; transition: all 0.2s;
+            pointer-events: all;
+        }
+        .quiz-option:hover { background: rgba(0,229,255,0.1); border-color: rgba(0,229,255,0.5); color: #fff; }
+        .quiz-option.correct { background: rgba(76,175,80,0.2); border-color: #4caf50; color: #a5d6a7; }
+        .quiz-option.wrong { background: rgba(244,67,54,0.2); border-color: #f44336; color: #ef9a9a; }
+        #quiz-feedback { margin-top: 15px; padding: 12px; border-radius: 8px; display: none; font-size: 0.9em; line-height: 1.5; }
+        #quiz-feedback.correct-fb { background: rgba(76,175,80,0.15); border: 1px solid rgba(76,175,80,0.3); color: #a5d6a7; }
+        #quiz-feedback.wrong-fb { background: rgba(244,67,54,0.15); border: 1px solid rgba(244,67,54,0.3); color: #ef9a9a; }
+        #quiz-next-btn {
+            display: none; margin: 15px auto 0; padding: 10px 35px;
+            background: linear-gradient(135deg, #00b0ff, #00e5ff);
+            border: none; border-radius: 20px; color: #0a1628;
+            font-weight: 700; cursor: pointer; font-size: 1em;
+            pointer-events: all;
+        }
+
+        /* Completion Screen */
+        #completion-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 22, 40, 0.95); display: none;
+            flex-direction: column; align-items: center; justify-content: center;
+            z-index: 500; backdrop-filter: blur(10px);
+        }
+        #completion-screen h1 { color: #00e5ff; font-size: 2.5em; margin-bottom: 10px; }
+        #completion-screen .final-score { color: #fff; font-size: 3em; font-weight: 700; margin: 15px 0; }
+        #completion-screen .summary { color: #80deea; max-width: 600px; text-align: center; line-height: 1.8; margin-bottom: 30px; }
+        #restart-btn {
+            padding: 15px 50px; font-size: 1.2em; background: linear-gradient(135deg, #00b0ff, #00e5ff);
+            border: none; border-radius: 30px; color: #0a1628; cursor: pointer; font-weight: 700;
+        }
+
+        /* Mini-map */
+        #minimap {
+            position: fixed; bottom: 50px; right: 20px; width: 160px; height: 160px;
+            background: rgba(10, 22, 40, 0.8); border: 1px solid rgba(0,229,255,0.3);
+            border-radius: 12px; z-index: 100; pointer-events: none;
+            overflow: hidden;
+        }
+        #minimap canvas { width: 100%; height: 100%; }
+
+        /* Notification */
+        #notification {
+            position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+            background: rgba(10, 22, 40, 0.9); border: 1px solid rgba(0,229,255,0.5);
+            border-radius: 10px; padding: 12px 25px; color: #00e5ff;
+            font-size: 1em; z-index: 150; pointer-events: none;
+            opacity: 0; transition: opacity 0.4s; text-align: center;
+        }
+        #notification.show { opacity: 1; }
+    </style>
+</head>
+<body>
+    <!-- Loading Screen -->
+    <div id="loading-screen">
+        <h1>GLUCORELIX</h1>
+        <h2>Study Explorer</h2>
+        <div class="loading-bar-container">
+            <div class="loading-bar" id="loading-bar"></div>
+        </div>
+        <div id="loading-text">Initializing research facility...</div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen">
+        <h1>GLUCORELIX</h1>
+        <div class="subtitle">Market Research Study Explorer</div>
+        <div class="client-info">NovaThera Pharmaceuticals | Type 2 Diabetes Mellitus</div>
+        <div class="start-info">
+            Explore a <strong>3D research facility</strong> with 6 interactive zones, each revealing key findings from the GlucoRelix market understanding study.<br><br>
+            Learn about <strong>awareness levels</strong>, <strong>value drivers</strong>, <strong>barriers</strong>, <strong>audience segments</strong>, <strong>message performance</strong>, and <strong>adoption pathways</strong> as you explore.<br><br>
+            Answer quiz questions at each station to test your knowledge and earn points.
+        </div>
+        <button id="start-btn">ENTER FACILITY</button>
+        <div class="controls-hint">
+            <span>WASD</span> to move | <span>Mouse</span> to look | <span>E</span> to interact | <span>ESC</span> to release cursor
+        </div>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud" style="display:none;">
+        <div id="hud-top">
+            <div id="zone-indicator">
+                <div id="zone-name">Central Atrium</div>
+                <div id="zone-desc">Explore the facility to discover study findings</div>
+            </div>
+            <div id="stats-panel">
+                <div id="score-display">0 pts</div>
+                <div id="progress-display">0 / 6 zones completed</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="crosshair" style="display:none;"></div>
+    <div id="interact-prompt">Press <span>E</span> to interact</div>
+    <div id="notification"></div>
+
+    <!-- Info Panel -->
+    <div id="info-panel">
+        <h2 id="info-title"></h2>
+        <div class="info-content" id="info-content"></div>
+        <button id="close-panel-btn">CONTINUE</button>
+    </div>
+
+    <!-- Quiz Panel -->
+    <div id="quiz-panel">
+        <h2 id="quiz-zone-label">Knowledge Check</h2>
+        <div id="quiz-question"></div>
+        <div id="quiz-options"></div>
+        <div id="quiz-feedback"></div>
+        <button id="quiz-next-btn">CONTINUE</button>
+    </div>
+
+    <!-- Progress Bar -->
+    <div id="progress-bar-container" style="display:none;">
+        <div id="progress-bar-bg"><div id="progress-bar-fill"></div></div>
+        <div id="progress-label">Study Exploration Progress</div>
+    </div>
+
+    <!-- Minimap -->
+    <div id="minimap" style="display:none;">
+        <canvas id="minimap-canvas" width="160" height="160"></canvas>
+    </div>
+
+    <!-- Completion Screen -->
+    <div id="completion-screen">
+        <h1>STUDY COMPLETE</h1>
+        <div class="final-score" id="final-score">0</div>
+        <div class="summary" id="final-summary"></div>
+        <button id="restart-btn">EXPLORE AGAIN</button>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module" src="game.js"></script>
+</body>
+</html>
